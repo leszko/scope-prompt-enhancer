@@ -75,7 +75,7 @@
         "from": "enhancer",
         "from_port": "text",
         "to_node": "longlive",
-        "to_port": "__prompt",
+        "to_port": "prompts",
         "kind": "stream"
       },
       {
