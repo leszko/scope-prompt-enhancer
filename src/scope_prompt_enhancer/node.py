@@ -200,7 +200,7 @@ class PromptEnhancerNode(BaseNode):
         return enhanced
 
     def execute(self, inputs: dict[str, Any], **kwargs) -> dict[str, Any]:
-        base_prompt = inputs.get("text") or kwargs.get("base_prompt") or ""
+        base_prompt = inputs.get("in") or kwargs.get("base_prompt") or ""
         if not isinstance(base_prompt, str):
             base_prompt = str(base_prompt)
         base_prompt = base_prompt.strip()
@@ -232,7 +232,7 @@ class PromptEnhancerNode(BaseNode):
         enhanced = self._enhance(base_prompt, model_id, max_new_tokens)
         self._cache[cache_key] = enhanced
         logger.info("PromptEnhancer: enhanced -> %r", enhanced)
-        return {"text": enhanced}
+        return {"out": enhanced}
 
     def shutdown(self) -> None:
         self._model = None
