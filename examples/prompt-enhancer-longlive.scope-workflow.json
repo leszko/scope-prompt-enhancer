@@ -73,7 +73,7 @@
     "edges": [
       {
         "from": "enhancer",
-        "from_port": "text",
+        "from_port": "out",
         "to_node": "longlive",
         "to_port": "prompts",
         "kind": "stream"

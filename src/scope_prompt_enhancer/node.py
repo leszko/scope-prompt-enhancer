@@ -2,7 +2,7 @@
 
 Uses a very small local LLM so the enhancement is quick and cheap. The node
 sits at the front of a graph, accepts a base prompt (either as a widget param
-or as an upstream ``text`` edge) and emits the enhanced prompt on its ``text``
+or as an upstream ``in`` edge) and emits the enhanced prompt on its ``out``
 output port. Downstream pipelines that declare a ``prompts`` string input
 (e.g. LongLive) consume it as a runtime kwarg.
 """
@@ -13,7 +13,9 @@ import logging
 import threading
 from typing import Any, ClassVar
 
+from scope.core.config import get_model_file_path
 from scope.core.nodes.base import BaseNode, NodeDefinition, NodeParam, NodePort
+from scope.core.pipelines.artifacts import Artifact, HuggingfaceRepoArtifact
 
 logger = logging.getLogger(__name__)
 # Scope configures the root logger at WARNING; surface enhancement events at
@@ -69,18 +71,15 @@ class PromptEnhancerNode(BaseNode):
             continuous=True,
             inputs=[
                 NodePort(
-                    name="text",
+                    name="in",
                     port_type="string",
                     required=False,
-                    description=(
-                        "Optional base prompt. When connected, overrides the "
-                        "base_prompt parameter."
-                    ),
+                    description="Base prompt (optional override for param)",
                 ),
             ],
             outputs=[
                 NodePort(
-                    name="text",
+                    name="out",
                     port_type="string",
                     description="Enhanced prompt",
                 ),
@@ -90,27 +89,57 @@ class PromptEnhancerNode(BaseNode):
                     name="base_prompt",
                     param_type="string",
                     default="a panda eating bamboo in a forest",
-                    description="Seed prompt to enhance",
+                    description="Prompt",
                 ),
                 NodeParam(
                     name="model_id",
                     param_type="select",
                     default=DEFAULT_MODEL,
-                    description="Local LLM used for enhancement",
+                    description="Model",
                     ui={"options": MODEL_OPTIONS},
                 ),
                 NodeParam(
                     name="max_new_tokens",
                     param_type="number",
                     default=120,
-                    description="Maximum tokens in the enhanced prompt",
+                    description="Tokens",
                     ui={"min": 16, "max": 512, "step": 1},
                 ),
             ],
         )
 
+    @classmethod
+    def get_artifacts(cls) -> list[Artifact]:
+        """Artifacts surfaced by the Download Dialog.
+
+        Only the default model is declared — it's the one the node uses out
+        of the box and keeps the download small (~1GB). Users who switch to
+        a non-default model via the ``model_id`` param fall back to
+        HuggingFace's download-on-first-use path through
+        ``from_pretrained(repo_id)`` (see ``_ensure_model``).
+        """
+        return [
+            HuggingfaceRepoArtifact(
+                repo_id=DEFAULT_MODEL,
+                files=[
+                    "config.json",
+                    "model.safetensors",
+                    "tokenizer.json",
+                    "tokenizer_config.json",
+                    "vocab.json",
+                    "merges.txt",
+                    "generation_config.json",
+                ],
+            ),
+        ]
+
     def _ensure_model(self, model_id: str) -> None:
-        """Load the LLM on first use (thread-safe, lazy)."""
+        """Load the LLM on first use (thread-safe, lazy).
+
+        Prefers the local copy fetched by Scope's Download Dialog when
+        present (``<models_dir>/<repo_last_segment>/``) and falls back to
+        the repo id, which triggers HuggingFace's own cache-and-download.
+        """
         if self._model is not None and self._model_id == model_id:
             return
         with self._load_lock:
@@ -121,12 +150,12 @@ class PromptEnhancerNode(BaseNode):
 
             device = "cuda" if torch.cuda.is_available() else "cpu"
             dtype = torch.float16 if device == "cuda" else torch.float32
-            logger.info(
-                "PromptEnhancer: loading %s on %s (%s)", model_id, device, dtype
-            )
-            tokenizer = AutoTokenizer.from_pretrained(model_id)
+            local_dir = get_model_file_path(model_id.split("/")[-1])
+            source = str(local_dir) if local_dir.is_dir() else model_id
+            logger.info("PromptEnhancer: loading %s on %s (%s)", source, device, dtype)
+            tokenizer = AutoTokenizer.from_pretrained(source)
             model = AutoModelForCausalLM.from_pretrained(
-                model_id,
+                source,
                 torch_dtype=dtype,
             ).to(device)
             model.eval()

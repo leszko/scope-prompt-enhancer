@@ -33,5 +33,5 @@ parameter.
 
 ## Ports
 
-- Input: `text` (string, optional — overrides `base_prompt` when connected).
-- Output: `text` (string) — the enhanced prompt.
+- Input: `in` (string, optional — overrides `base_prompt` when connected).
+- Output: `out` (string) — the enhanced prompt.
