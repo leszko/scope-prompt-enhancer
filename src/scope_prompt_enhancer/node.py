@@ -57,6 +57,9 @@ class PromptEnhancerNode(BaseNode):
         # Cache of base_prompt -> enhanced prompt so we don't re-run the LLM
         # every tick while the node is ``continuous=True``.
         self._cache: dict[tuple[str, str, int], str] = {}
+        # Track the last input we emitted on so we can stay quiet on repeat
+        # ticks but still re-emit when the cycle returns to a known prompt.
+        self._last_emitted_key: tuple[str, str, int] | None = None
 
     @classmethod
     def get_definition(cls) -> NodeDefinition:
@@ -214,15 +217,19 @@ class PromptEnhancerNode(BaseNode):
             max_new_tokens = 120
 
         cache_key = (base_prompt, model_id, max_new_tokens)
-        cached = self._cache.get(cache_key)
-        if cached is not None:
+
+        # Same input as last emission — stay silent so we don't spam
+        # downstream every tick while the prompt is held steady.
+        if cache_key == self._last_emitted_key:
             return {}
 
-        # Emit nothing until the LLM finishes. Downstream pipelines keep
-        # using whatever prompt they currently have (either the default
-        # from the session's initial parameters or the previous enhanced
-        # output) so the UI's Prompt box doesn't flicker with the raw
-        # base_prompt while the model is generating.
+        cached = self._cache.get(cache_key)
+        if cached is not None:
+            # Cycled back to a previously-enhanced prompt; re-emit the
+            # cached value so downstream switches off the previous prompt.
+            self._last_emitted_key = cache_key
+            return {"out": cached}
+
         logger.info(
             "PromptEnhancer: enhancing prompt (model=%s, tokens=%d): %r",
             model_id,
@@ -231,6 +238,7 @@ class PromptEnhancerNode(BaseNode):
         )
         enhanced = self._enhance(base_prompt, model_id, max_new_tokens)
         self._cache[cache_key] = enhanced
+        self._last_emitted_key = cache_key
         logger.info("PromptEnhancer: enhanced -> %r", enhanced)
         return {"out": enhanced}
 
