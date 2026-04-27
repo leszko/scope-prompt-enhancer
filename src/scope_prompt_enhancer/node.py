@@ -71,7 +71,7 @@ class PromptEnhancerNode(BaseNode):
             continuous=True,
             inputs=[
                 NodePort(
-                    name="in",
+                    name="base_prompt",
                     port_type="string",
                     required=False,
                     description="Base prompt (optional override for param)",
@@ -200,7 +200,7 @@ class PromptEnhancerNode(BaseNode):
         return enhanced
 
     def execute(self, inputs: dict[str, Any], **kwargs) -> dict[str, Any]:
-        base_prompt = inputs.get("in") or kwargs.get("base_prompt") or ""
+        base_prompt = inputs.get("base_prompt") or kwargs.get("base_prompt") or ""
         if not isinstance(base_prompt, str):
             base_prompt = str(base_prompt)
         base_prompt = base_prompt.strip()
