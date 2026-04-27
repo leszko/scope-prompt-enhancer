@@ -157,10 +157,14 @@ class PromptEnhancerNode(BaseNode):
             source = str(local_dir) if local_dir.is_dir() else model_id
             logger.info("PromptEnhancer: loading %s on %s (%s)", source, device, dtype)
             tokenizer = AutoTokenizer.from_pretrained(source)
-            model = AutoModelForCausalLM.from_pretrained(
-                source,
-                torch_dtype=dtype,
-            ).to(device)
+            # Avoid passing dtype/torch_dtype to from_pretrained: it
+            # toggles torch.set_default_dtype globally during loading and
+            # races with concurrent loads (two PromptEnhancer instances,
+            # or another model loading at the same time), which can leak
+            # fp16 as the process-wide default and break unrelated
+            # plugins like kokoro-tts.
+            model = AutoModelForCausalLM.from_pretrained(source)
+            model = model.to(device=device, dtype=dtype)
             model.eval()
             self._tokenizer = tokenizer
             self._model = model
