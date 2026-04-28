@@ -8,6 +8,10 @@ license = "Apache-2.0"
 dependencies = [
     "transformers>=4.44",
     "accelerate>=0.33",
+    # peft 0.19+ requires torchao>=0.16, but Scope pins torchao==0.15.0.
+    # Without this cap, installing the plugin would upgrade peft and break
+    # any pipeline that imports peft (e.g. longlive) with an ImportError.
+    "peft<0.19",
 ]
 
 [project.entry-points.scope]
